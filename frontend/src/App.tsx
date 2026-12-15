@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ClipboardPaste, Download, ExternalLink, PlaySquare, FileAudio, FileDown, Gauge, History, Link2, Loader2, Moon, Music, RotateCcw, Search, Sun, Trash2, X, Zap } from 'lucide-react'
+import { ClipboardPaste, Download, PlaySquare, FileAudio, FileDown, Gauge, History, Link2, Loader2, Music, RotateCcw, Search, Trash2, X, Zap } from 'lucide-react'
 
 type Job = {
   id: string; url: string; filename: string | null; mode: string; audio_format: string | null
@@ -33,7 +33,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState(() => localStorage.getItem('fd-theme') || 'dark')
   const [url, setUrl] = useState('')
   const [info, setInfo] = useState<Info | null>(null)
   const [yt, setYt] = useState<YtInfo | null>(null)
@@ -46,10 +45,6 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([])
   const sources = useRef<Map<string, EventSource>>(new Map())
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('fd-theme', theme)
-  }, [theme])
 
   const upsert = useCallback((job: Job) => {
     setJobs(prev => {
@@ -175,9 +170,6 @@ export default function App() {
     <div className="wrap">
       <header>
         <div className="brand"><span className="logo"><Zap /></span><div><h1>FastDownload</h1><p>Direct-link media downloader</p></div></div>
-        <button className="btn ghost" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
       </header>
 
       <section className="hero card">
@@ -234,9 +226,7 @@ export default function App() {
             </div>
             <div className="row">
               <a className="btn primary" href={yt.canonical_url} target="_blank" rel="noreferrer"><PlaySquare size={16} /> Open on YouTube</a>
-              <a className="btn" href={yt.studio_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Download my own video via YouTube Studio</a>
             </div>
-            <p className="alert error" role="note">{yt.authorized_download_note}</p>
           </div>
         )}
 
