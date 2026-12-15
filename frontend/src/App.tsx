@@ -201,6 +201,18 @@ export default function App() {
         {info && (
           <div className="info">
             <div><strong>{info.filename}</strong><span>{fmtBytes(info.size)} · {info.content_type} · host {info.host} · {info.range_support ? 'Range supported (fast multi-connection)' : 'No Range support (single stream)'}</span></div>
+            {(info.content_type?.startsWith('video/') || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(info.final_url)) && (
+              <div className="browser-player">
+                <video src={info.final_url} controls playsInline preload="metadata" />
+                <span>Browser player — plays the direct file link here, no download needed. If the host blocks streaming, use Start download below.</span>
+              </div>
+            )}
+            {(info.content_type?.startsWith('audio/') || /\.(mp3|m4a|opus|ogg|wav)(\?|#|$)/i.test(info.final_url)) && (
+              <div className="browser-player">
+                <audio src={info.final_url} controls preload="metadata" />
+                <span>Browser player — plays the direct audio link here, no download needed.</span>
+              </div>
+            )}
           </div>
         )}
 
