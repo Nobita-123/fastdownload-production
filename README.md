@@ -1,6 +1,6 @@
 # FastDownload — Production Direct-Link Media Downloader
 
-Boss, this is the production version: a real FastAPI backend + React/TypeScript frontend that downloads **direct http/https file links** to content you own or have the right to download. **YouTube links are explicitly rejected** (youtube.com, youtu.be, googlevideo.com) — there is no yt-dlp and no extraction anywhere in this codebase.
+Boss, this is the production version: a real FastAPI backend + React/TypeScript frontend that downloads **direct http/https file links** to content you own or have the right to download. **YouTube downloading is explicitly rejected** (youtube.com, youtu.be, googlevideo.com) — there is no yt-dlp and no extraction anywhere in this codebase. YouTube links instead return official oEmbed metadata + an embedded player (see below).
 
 ## Features (all implemented and tested — see TEST-RESULTS.txt)
 - File probe: filename, size, content type, Range support, host (HEAD with ranged-GET fallback)
@@ -60,7 +60,8 @@ npm run build
 ## API
 | Endpoint | Purpose |
 |---|---|
-| POST /api/file/info | Probe a direct link |
+| POST /api/file/info | Probe a direct link (YouTube rejected) |
+| POST /api/youtube/info | YouTube oEmbed metadata + embed info (no download) |
 | POST /api/download | Start job {url, mode: original\|audio, audio_format, connections} |
 | GET /api/download/{id} | Job status/progress |
 | GET /api/download/{id}/events | SSE progress stream |
@@ -101,3 +102,21 @@ Generates a sample MP4 with FFmpeg, serves it from a local Range-capable server,
 
 ## Retention
 Completed files stay in `data/downloads/` until you delete their history record (which deletes the file) or clear history. Temp files are removed on completion, failure, and cancel.
+
+## YouTube support — what is and isn't implemented (college project notes)
+
+Three different things are often confused; FastDownload implements only the permitted ones:
+
+1. **Metadata retrieval (implemented, permitted):** `POST /api/youtube/info` accepts
+   youtube.com/watch?v=, youtu.be/, /shorts/, /embed/, /live/ URLs, extracts the
+   11-character video ID, and fetches title/channel/thumbnail from YouTube's official
+   oEmbed endpoint. The frontend shows the metadata card and an embedded
+   youtube-nocookie player. Private/unavailable videos return a clear 403/404.
+2. **Authorized own-video download (guided, not automated):** YouTube provides no API
+   to download original files. Owners download their own uploads in YouTube Studio
+   (studio.youtube.com -> Content -> options -> Download). The UI links there.
+   After downloading your own original, paste/host it as a direct link to use
+   FastDownload's download/MP3 features.
+3. **Unsupported (intentionally blocked):** extracting/downloading YouTube media,
+   stream/format detection for download, MP3 ripping, DRM/auth bypass. `/api/download`
+   and `/api/file/info` still reject YouTube hosts; no yt-dlp anywhere.

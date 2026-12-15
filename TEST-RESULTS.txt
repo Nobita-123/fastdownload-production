@@ -7,7 +7,7 @@ FastDownload Production — test results
 [PASS] private IP rejected without env flag (unit) 
 [PASS] multi-connection download completes status=completed err=None
 [PASS] downloaded file SHA-256 identical 425463 bytes
-[PASS] SSE progress event data: {"id": "a657eb732ca648bd9f4413f2bcd0060b", "url": "http://127.0.0.1:18098/slow.mp4", "filename": null, "mode": "or
+[PASS] SSE progress event data: {"id": "6492015966974e759f1f34aa532adc75", "url": "http://127.0.0.1:18098/slow.mp4", "filename": null, "mode": "or
 [PASS] duplicate active job rejected 409 HTTP 409
 [PASS] cancel stops download + cleans temp was 163840 bytes, status=cancelled, temp files=0
 [PASS] failing download marked failed err=Server returned HTTP 404 for that link.
@@ -20,3 +20,14 @@ FastDownload Production — test results
 [PASS] clear history {'deleted': 3, 'skipped_active': 0}
 [PASS] public direct link (MDN flower.mp4) size=1128375 status=completed err=None
 20/20 tests passed. Sample: 425463 bytes, sha256=731082bbb3437fdd…
+
+--- YouTube legitimate-support upgrade (2026-12-15) ---
+[PASS] parse watch/youtu.be/shorts/embed/live/m.youtube -> jNQXAC9IVRw (6/6 forms)
+[PASS] invalid YouTube URLs rejected (5/5: short id, missing v, non-YouTube host, no scheme, empty youtu.be)
+[PASS] live oEmbed POST /api/youtube/info youtu.be/jNQXAC9IVRw -> title "Me at the zoo", author "jawed", thumbnail, embed_url youtube-nocookie, download_supported=false
+[PASS] invalid video id -> HTTP 400; nonexistent id AAAAAAAAAAA -> HTTP 404 clear message
+[PASS] POST /api/download YouTube still blocked HTTP 400
+[PASS] POST /api/file/info YouTube still blocked HTTP 400
+[PASS] direct link probe MDN flower.mp4 size=1128375 range_support=true (local run needs FASTDOWNLOAD_ALLOW_PRIVATE=1: this VM's DNS proxy resolves to 198.18.x which ipaddress flags private; live Back4app unaffected)
+[PASS] frontend npm run build (tsc + vite) and served HTTP 200
+[PASS] existing suite tests/run_tests.py re-run: 20/20

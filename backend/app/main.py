@@ -13,9 +13,10 @@ from . import config, db
 from .downloader import DownloadError, probe
 from .jobs import AUDIO_CODECS, manager
 from .security import ValidationError, validate_url
+from .youtube import YouTubeError, fetch_youtube_info
 
-app = FastAPI(title="FastDownload API", version="1.0.0",
-              description="Direct-link media downloader. YouTube links are rejected.")
+app = FastAPI(title="FastDownload API", version="1.1.0",
+              description="Direct-link media downloader. YouTube links get official oEmbed metadata only; YouTube downloading is rejected.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -66,6 +67,14 @@ def file_info(req: InfoRequest):
         raise HTTPException(400, str(e)) from e
     except DownloadError as e:
         raise HTTPException(502, str(e)) from e
+
+@app.post("/api/youtube/info")
+def youtube_info(req: InfoRequest):
+    """Official oEmbed metadata + embed info. No downloading/extraction."""
+    try:
+        return fetch_youtube_info(req.url)
+    except YouTubeError as e:
+        raise HTTPException(e.status, str(e)) from e
 
 @app.post("/api/download", status_code=201)
 def start_download(req: DownloadRequest):

@@ -39,3 +39,9 @@ h3{display:flex;gap:8px;align-items:center;margin:26px 0 12px}
 footer{color:var(--muted);text-align:center;font-size:13px;margin-top:30px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:640px){.hero h2{font-size:22px}.url-row .btn{flex:1;justify-content:center}}
+.yt-card{margin-top:16px;border:1px dashed var(--border);border-radius:12px;padding:16px}
+.yt-head{display:flex;gap:14px;align-items:center}.yt-head strong{display:block;font-size:17px}
+.yt-head span{color:var(--muted);font-size:13px}.yt-head a{color:var(--accent2)}
+.yt-thumb{width:120px;border-radius:10px;aspect-ratio:16/9;object-fit:cover}
+.yt-player{margin-top:14px;aspect-ratio:16/9}.yt-player iframe{width:100%;height:100%;border:0;border-radius:12px}
+@media(max-width:640px){.yt-head{flex-direction:column;align-items:flex-start}.yt-thumb{width:100%}}

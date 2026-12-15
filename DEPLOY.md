@@ -42,3 +42,12 @@ free tier: 0.25 CPU, 256 MB RAM, 100 GB transfer, no credit card.
 3. Port: 8000. Env vars: FASTDOWNLOAD_MAX_CONCURRENT=1,
    FASTDOWNLOAD_MAX_FILE_SIZE=209715200 (200 MB, fits 256 MB RAM).
 4. Deploy; open the `*.b4a.run` URL.
+
+## YouTube metadata feature
+
+`/api/youtube/info` uses YouTube's official oEmbed endpoint (outbound HTTPS
+to www.youtube.com) — no API key, no extra dependency, no Docker change.
+YouTube downloading remains blocked. Metadata (oEmbed) = permitted;
+own-video originals = YouTube Studio; extraction = unsupported.
+After pushing updates, redeploy manually in Back4app (auto-deploy is a
+paid feature and stays OFF): app -> Deployments -> Redeploy latest commit.

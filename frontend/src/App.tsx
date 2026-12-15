@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ClipboardPaste, Download, FileAudio, FileDown, Gauge, History, Link2, Loader2, Moon, Music, RotateCcw, Search, Sun, Trash2, X, Zap } from 'lucide-react'
+import { ClipboardPaste, Download, ExternalLink, PlaySquare, FileAudio, FileDown, Gauge, History, Link2, Loader2, Moon, Music, RotateCcw, Search, Sun, Trash2, X, Zap } from 'lucide-react'
 
 type Job = {
   id: string; url: string; filename: string | null; mode: string; audio_format: string | null
@@ -8,6 +8,10 @@ type Job = {
   content_type: string | null; file_available: boolean; created_at: string; completed_at: string | null
 }
 type Info = { filename: string; size: number | null; content_type: string; range_support: boolean; host: string; final_url: string }
+type YtInfo = { video_id: string; title: string | null; author_name: string | null; author_url: string | null
+  thumbnail_url: string | null; canonical_url: string; embed_url: string; provider: string
+  download_supported: boolean; authorized_download_note: string; studio_url: string }
+const isYouTubeUrl = (v: string) => { try { return /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(new URL(v).hostname) } catch { return false } }
 
 const fmtBytes = (n: number | null | undefined) => {
   if (n == null) return 'Unknown size'
@@ -32,6 +36,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('fd-theme') || 'dark')
   const [url, setUrl] = useState('')
   const [info, setInfo] = useState<Info | null>(null)
+  const [yt, setYt] = useState<YtInfo | null>(null)
   const [mode, setMode] = useState<'original' | 'audio'>('original')
   const [audioFormat, setAudioFormat] = useState('mp3')
   const [connections, setConnections] = useState(4)
@@ -83,8 +88,8 @@ export default function App() {
     try {
       const u = new URL(v)
       if (!['http:', 'https:'].includes(u.protocol)) return 'Only http:// and https:// direct file links work.'
-      if (/(^|\.)(youtube\.com|youtu\.be|googlevideo\.com)$/.test(u.hostname))
-        return 'YouTube links are not supported. Paste a direct file link to content you have the right to download.'
+      if (/(^|\.)googlevideo\.com$/.test(u.hostname))
+        return 'That is a raw stream link, not a direct file link.'
       return ''
     } catch { return 'That does not look like a valid URL.' }
   }
@@ -92,13 +97,17 @@ export default function App() {
   const checkInfo = async () => {
     const v = validate(url.trim())
     if (v) { setError(v); return }
-    setBusy(true); setError(''); setNotice(''); setInfo(null)
-    try { setInfo(await api<Info>('/api/file/info', { method: 'POST', body: JSON.stringify({ url: url.trim() }) })) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not fetch file info.') }
+    setBusy(true); setError(''); setNotice(''); setInfo(null); setYt(null)
+    try {
+      if (isYouTubeUrl(url.trim())) setYt(await api<YtInfo>('/api/youtube/info', { method: 'POST', body: JSON.stringify({ url: url.trim() }) }))
+      else setInfo(await api<Info>('/api/file/info', { method: 'POST', body: JSON.stringify({ url: url.trim() }) }))
+    }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not fetch info.') }
     finally { setBusy(false) }
   }
 
   const startDownload = async () => {
+    if (isYouTubeUrl(url.trim())) { setError('YouTube downloading is not supported. Use Check to view video info, or paste a direct file link.'); return }
     const v = validate(url.trim())
     if (v) { setError(v); return }
     setBusy(true); setError('')
@@ -173,17 +182,17 @@ export default function App() {
 
       <section className="hero card">
         <h2>Paste a direct file link. Get the file — fast.</h2>
-        <p>Multi-connection downloads for direct http/https links to files you own or have the right to download. YouTube links are not supported.</p>
+        <p>Multi-connection downloads for direct http/https links to files you own or have the right to download. Paste a YouTube link to view its official info and embedded player — YouTube downloading itself is not supported.</p>
         <label className="sr" htmlFor="url">Direct file URL</label>
         <div className="url-row">
           <Link2 aria-hidden />
-          <input id="url" type="url" placeholder="https://example.com/video.mp4" value={url}
-            onChange={e => { setUrl(e.target.value); setInfo(null) }}
+          <input id="url" type="url" placeholder="https://example.com/video.mp4  or  https://youtube.com/watch?v=..." value={url}
+            onChange={e => { setUrl(e.target.value); setInfo(null); setYt(null) }}
             onKeyDown={e => { if (e.key === 'Enter' && !busy) checkInfo() }} />
           <button className="btn ghost" onClick={paste} aria-label="Paste from clipboard"><ClipboardPaste size={16} /> Paste</button>
-          {url && <button className="btn ghost" aria-label="Clear input" onClick={() => { setUrl(''); setInfo(null); setError('') }}><X size={16} /></button>}
+          {url && <button className="btn ghost" aria-label="Clear input" onClick={() => { setUrl(''); setInfo(null); setYt(null); setError('') }}><X size={16} /></button>}
           <button className="btn primary" disabled={busy || !url.trim()} onClick={checkInfo}>
-            {busy ? <Loader2 className="spin" size={16} /> : <Search size={16} />} Check file
+            {busy ? <Loader2 className="spin" size={16} /> : <Search size={16} />} Check
           </button>
         </div>
         {error && <p className="alert error" role="alert">{error}</p>}
@@ -195,7 +204,31 @@ export default function App() {
           </div>
         )}
 
-        <div className="controls">
+        {yt && (
+          <div className="yt-card">
+            <div className="yt-head">
+              {yt.thumbnail_url && <img src={yt.thumbnail_url} alt="" className="yt-thumb" />}
+              <div>
+                <strong>{yt.title || 'YouTube video'}</strong>
+                <span>{yt.author_url
+                  ? <a href={yt.author_url} target="_blank" rel="noreferrer">{yt.author_name}</a>
+                  : yt.author_name} · {yt.provider} · ID {yt.video_id}</span>
+              </div>
+            </div>
+            <div className="yt-player">
+              <iframe src={yt.embed_url} title={yt.title || 'YouTube video'} loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+            </div>
+            <div className="row">
+              <a className="btn primary" href={yt.canonical_url} target="_blank" rel="noreferrer"><PlaySquare size={16} /> Open on YouTube</a>
+              <a className="btn" href={yt.studio_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Download my own video via YouTube Studio</a>
+            </div>
+            <p className="alert error" role="note">{yt.authorized_download_note}</p>
+          </div>
+        )}
+
+        {!yt && <div className="controls">
           <div className="segmented" role="group" aria-label="Download mode">
             <button className={mode === 'original' ? 'on' : ''} onClick={() => setMode('original')}><FileDown size={16} /> Original</button>
             <button className={mode === 'audio' ? 'on' : ''} onClick={() => setMode('audio')}><Music size={16} /> Audio only</button>
@@ -213,7 +246,7 @@ export default function App() {
           <button className="btn primary big" disabled={busy || !url.trim()} onClick={startDownload}>
             {busy ? <Loader2 className="spin" size={18} /> : <Download size={18} />} Start download
           </button>
-        </div>
+        </div>}
       </section>
 
       <section aria-label="Active downloads">
