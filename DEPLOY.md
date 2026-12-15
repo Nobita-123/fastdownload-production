@@ -22,3 +22,11 @@ so Render needs no build settings beyond this repo.
   2 concurrent downloads via env vars in `render.yaml`.
 - No login/auth: anyone with the URL can use it and spend the free
   bandwidth. Keep the URL private, or add auth before sharing widely.
+
+## Alternative: Koyeb (no card)
+
+1. Sign up at https://www.koyeb.com with GitHub.
+2. Create Web Service -> GitHub -> select `fastdownload-production`, branch `main`.
+3. Builder: Dockerfile (repo root). Instance: Free. Port: 8000.
+4. Health check path: `/api/health`.
+5. Deploy; open the `*.koyeb.app` URL Koyeb assigns.
