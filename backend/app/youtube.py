@@ -1,29 +1,20 @@
-"""Legitimate YouTube support: official oEmbed metadata only.
-
-No media extraction, no stream/format detection, no downloading.
-Downloading YouTube videos is intentionally unsupported; owners can
-download their own originals through YouTube Studio.
-"""
-import json
+"""YouTube metadata and media downloading powered by yt-dlp."""
+import mimetypes
 import re
-import urllib.error
+import threading
 import urllib.parse
-import urllib.request
+from pathlib import Path
+from typing import Callable
+
+import yt_dlp
+
+from . import config
+from .security import safe_filename
 
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 YOUTUBE_HOSTS = ("youtube.com", "youtube-nocookie.com")
 SHORT_HOSTS = ("youtu.be",)
 PATH_PREFIXES = ("shorts", "embed", "live", "v")
-
-AUTHORIZED_DOWNLOAD_NOTE = (
-    "Direct YouTube downloading is not supported: YouTube provides no API "
-    "for downloading original video files, and extracting media would "
-    "violate YouTube's Terms of Service. If this is your own upload, "
-    "download the original in YouTube Studio: studio.youtube.com -> "
-    "Content -> options (three dots) on the video -> Download. "
-    "For FastDownload download/MP3 conversion, paste a direct file link "
-    "to content you own or have the right to download."
-)
 
 
 class YouTubeError(ValueError):
@@ -34,9 +25,27 @@ class YouTubeError(ValueError):
         self.status = status
 
 
+class YouTubeCancelled(Exception):
+    """Raised inside yt-dlp hooks when a job is cancelled."""
+
+
 def _host_matches(host: str, domains: tuple) -> bool:
     host = host.lower().rstrip(".")
     return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def is_youtube_url(url: str) -> bool:
+    """Return True if `url` points to a recognized YouTube domain."""
+    if not isinstance(url, str) or not url.strip():
+        return False
+    try:
+        p = urllib.parse.urlparse(url.strip())
+    except ValueError:
+        return False
+    if p.scheme not in ("http", "https") or not p.hostname:
+        return False
+    host = p.hostname.lower()
+    return _host_matches(host, YOUTUBE_HOSTS) or _host_matches(host, SHORT_HOSTS)
 
 
 def parse_youtube_url(url: str) -> str:
@@ -64,49 +73,143 @@ def parse_youtube_url(url: str) -> str:
         elif len(segments) >= 2 and segments[0] in PATH_PREFIXES:
             video_id = segments[1]
     else:
-        raise YouTubeError("That is not a YouTube URL. Paste a direct file link for downloading, or a YouTube link to view its info.")
+        raise YouTubeError("That is not a YouTube URL.")
 
     if not video_id or not VIDEO_ID_RE.match(video_id):
-        raise YouTubeError("Could not find a valid 11-character video ID in that YouTube URL. Supported forms: youtube.com/watch?v=..., youtu.be/..., youtube.com/shorts/..., youtube.com/embed/..., youtube.com/live/...")
+        raise YouTubeError(
+            "Could not find a valid 11-character video ID in that YouTube URL. "
+            "Supported forms: youtube.com/watch?v=..., youtu.be/..., "
+            "youtube.com/shorts/..., youtube.com/embed/..., youtube.com/live/..."
+        )
     return video_id
 
 
+def _map_ytdlp_error(err: Exception) -> YouTubeError:
+    msg = str(err).strip()
+    low = msg.lower()
+    if "private video" in low or "sign in" in low or "members-only" in low:
+        return YouTubeError("YouTube reports this video as private or restricted.", status=403)
+    if "video unavailable" in low or "not available" in low or "404" in low:
+        return YouTubeError("YouTube could not find that video or it is unavailable.", status=404)
+    return YouTubeError(f"yt-dlp error: {msg}", status=502)
+
+
 def fetch_youtube_info(url: str, timeout: float = 15.0) -> dict:
-    """Fetch public metadata via YouTube's official oEmbed endpoint."""
+    """Fetch video metadata via yt-dlp without downloading media."""
     video_id = parse_youtube_url(url)
     canonical_url = f"https://www.youtube.com/watch?v={video_id}"
-    oembed_url = "https://www.youtube.com/oembed?" + urllib.parse.urlencode(
-        {"url": canonical_url, "format": "json"})
-    req = urllib.request.Request(oembed_url, headers={
-        "User-Agent": "FastDownload/1.1 (+college project; oEmbed metadata only)",
-        "Accept": "application/json",
-    })
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "noplaylist": True,
+        "socket_timeout": timeout,
+    }
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            raise YouTubeError(
-                "YouTube reports this video as private or embedding-restricted, "
-                "so its public metadata is unavailable.", status=403) from e
-        if e.code == 404:
-            raise YouTubeError(
-                "YouTube could not find that video. It may be deleted, "
-                "private, or the link is wrong.", status=404) from e
-        raise YouTubeError(f"YouTube oEmbed returned HTTP {e.code}.", status=502) from e
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        raise YouTubeError(f"Could not reach YouTube's oEmbed service: {e}", status=502) from e
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            data = ydl.extract_info(canonical_url, download=False)
+    except yt_dlp.utils.DownloadError as e:
+        raise _map_ytdlp_error(e) from e
+    except Exception as e:
+        raise YouTubeError(f"Could not fetch YouTube info: {e}", status=502) from e
+
+    if not isinstance(data, dict):
+        raise YouTubeError("YouTube returned empty metadata.", status=502)
 
     return {
         "video_id": video_id,
         "title": data.get("title"),
-        "author_name": data.get("author_name"),
-        "author_url": data.get("author_url"),
-        "thumbnail_url": data.get("thumbnail_url"),
+        "author_name": data.get("uploader") or data.get("channel"),
+        "author_url": data.get("uploader_url") or data.get("channel_url"),
+        "thumbnail_url": data.get("thumbnail"),
+        "duration": data.get("duration"),
         "canonical_url": canonical_url,
         "embed_url": f"https://www.youtube-nocookie.com/embed/{video_id}",
-        "provider": data.get("provider_name", "YouTube"),
-        "download_supported": False,
-        "authorized_download_note": AUTHORIZED_DOWNLOAD_NOTE,
-        "studio_url": "https://studio.youtube.com",
+        "provider": "YouTube",
+        "download_supported": True,
     }
+
+
+def _find_downloaded_file(work_dir: Path, video_id: str, prepared_path: Path) -> Path:
+    if prepared_path.exists() and prepared_path.is_file():
+        return prepared_path
+    # Merged output (e.g. .mp4) may differ from prepared_path's initial extension.
+    mp4_candidate = work_dir / f"{video_id}.mp4"
+    if mp4_candidate.exists() and mp4_candidate.is_file():
+        return mp4_candidate
+    candidates = [
+        p for p in work_dir.iterdir()
+        if p.is_file() and not p.name.endswith((".part", ".ytdl"))
+    ]
+    if not candidates:
+        raise YouTubeError("yt-dlp finished without producing an output file.", status=502)
+    return max(candidates, key=lambda p: p.stat().st_size)
+
+
+def download_youtube(
+    url: str,
+    mode: str,
+    connections: int,
+    work_dir: Path,
+    cancel_event: threading.Event,
+    on_progress: Callable[[dict], None],
+) -> tuple[Path, dict]:
+    """Download a YouTube video (or best audio stream) into `work_dir` using yt-dlp."""
+    video_id = parse_youtube_url(url)
+    canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    def progress_hook(d: dict):
+        if cancel_event.is_set():
+            raise YouTubeCancelled("__cancelled__")
+        on_progress(d)
+
+    def postprocessor_hook(d: dict):
+        if cancel_event.is_set():
+            raise YouTubeCancelled("__cancelled__")
+
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
+        "socket_timeout": config.REQUEST_TIMEOUT,
+        "max_filesize": config.MAX_FILE_SIZE,
+        "concurrent_fragment_downloads": min(max(1, int(connections)), 8),
+        "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [postprocessor_hook],
+    }
+
+    if mode == "audio":
+        ydl_opts["format"] = "bestaudio/best"
+    else:
+        ydl_opts["format"] = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+        ydl_opts["merge_output_format"] = "mp4"
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(canonical_url, download=True)
+            if cancel_event.is_set():
+                raise YouTubeCancelled("__cancelled__")
+            prepared = Path(ydl.prepare_filename(info))
+    except YouTubeCancelled:
+        raise
+    except yt_dlp.utils.DownloadError as e:
+        if cancel_event.is_set() or "__cancelled__" in str(e):
+            raise YouTubeCancelled("__cancelled__") from e
+        raise _map_ytdlp_error(e) from e
+
+    source = _find_downloaded_file(work_dir, video_id, prepared)
+    size = source.stat().st_size
+    if size == 0:
+        raise YouTubeError("Downloaded YouTube file is empty.", status=502)
+    if size > config.MAX_FILE_SIZE:
+        raise YouTubeError(f"File is {size} bytes, over the {config.MAX_FILE_SIZE}-byte limit.", status=400)
+
+    title = (info or {}).get("title") or video_id
+    filename = safe_filename(f"{title}{source.suffix}")
+    content_type = mimetypes.guess_type(filename)[0] or (
+        "audio/webm" if mode == "audio" else "video/mp4"
+    )
+    return source, {"filename": filename, "content_type": content_type, "size": size}

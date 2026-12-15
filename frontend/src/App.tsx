@@ -9,8 +9,8 @@ type Job = {
 }
 type Info = { filename: string; size: number | null; content_type: string; range_support: boolean; host: string; final_url: string }
 type YtInfo = { video_id: string; title: string | null; author_name: string | null; author_url: string | null
-  thumbnail_url: string | null; canonical_url: string; embed_url: string; provider: string
-  download_supported: boolean; authorized_download_note: string; studio_url: string }
+  thumbnail_url: string | null; duration?: number | null; canonical_url: string; embed_url: string; provider: string
+  download_supported: boolean }
 const isYouTubeUrl = (v: string) => { try { return /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(new URL(v).hostname) } catch { return false } }
 
 const fmtBytes = (n: number | null | undefined) => {
@@ -102,7 +102,6 @@ export default function App() {
   }
 
   const startDownload = async () => {
-    if (isYouTubeUrl(url.trim())) { setError('YouTube downloading is not supported. Use Check to view video info, or paste a direct file link.'); return }
     const v = validate(url.trim())
     if (v) { setError(v); return }
     setBusy(true); setError('')
@@ -169,12 +168,12 @@ export default function App() {
   return (
     <div className="wrap">
       <header>
-        <div className="brand"><span className="logo"><Zap /></span><div><h1>FastDownload</h1><p>Direct-link media downloader</p></div></div>
+        <div className="brand"><span className="logo"><Zap /></span><div><h1>FastDownload</h1><p>Direct-link & YouTube media downloader</p></div></div>
       </header>
 
       <section className="hero card">
-        <h2>Paste a direct file link. Get the file — fast.</h2>
-        <p>Multi-connection downloads for direct http/https links to files you own or have the right to download. Paste a YouTube link to view its official info and embedded player — YouTube downloading itself is not supported.</p>
+        <h2>Paste a direct file or YouTube link. Get the file — fast.</h2>
+        <p>Multi-connection downloads for direct http/https links and YouTube videos powered by yt-dlp and FFmpeg.</p>
         <label className="sr" htmlFor="url">Direct file URL</label>
         <div className="url-row">
           <Link2 aria-hidden />
@@ -230,7 +229,7 @@ export default function App() {
           </div>
         )}
 
-        {!yt && <div className="controls">
+        <div className="controls">
           <div className="segmented" role="group" aria-label="Download mode">
             <button className={mode === 'original' ? 'on' : ''} onClick={() => setMode('original')}><FileDown size={16} /> Original</button>
             <button className={mode === 'audio' ? 'on' : ''} onClick={() => setMode('audio')}><Music size={16} /> Audio only</button>
@@ -248,7 +247,7 @@ export default function App() {
           <button className="btn primary big" disabled={busy || !url.trim()} onClick={startDownload}>
             {busy ? <Loader2 className="spin" size={18} /> : <Download size={18} />} Start download
           </button>
-        </div>}
+        </div>
       </section>
 
       <section aria-label="Active downloads">

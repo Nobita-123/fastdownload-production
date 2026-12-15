@@ -107,7 +107,7 @@ def start_backend():
 backend = start_backend()
 try:
     s, h = req("GET", "/api/health")
-    check("health", s == 200 and h["status"] == "ok" and h["ffmpeg"], str(h))
+    check("health", s == 200 and h["status"] == "ok" and h["ffmpeg"] and h.get("ytdlp"), str(h))
 
     s, info = req("POST", "/api/file/info", {"url": f"{FILE}/sample.mp4"})
     check("info probe (size/type/range)", s == 200 and info["size"] == len(data)
@@ -116,13 +116,16 @@ try:
 
     s, _ = req("POST", "/api/file/info", {"url": "not a url"})
     check("invalid URL rejected", s == 400, f"HTTP {s}")
-    s, b = req("POST", "/api/file/info", {"url": "https://www.youtube.com/watch?v=abc123"})
-    check("YouTube URL rejected", s == 400 and "YouTube" in json.dumps(b), f"HTTP {s}")
-    s, _ = req("POST", "/api/download", {"url": "https://youtu.be/abc123"})
-    check("youtu.be download rejected", s == 400, f"HTTP {s}")
+    s, b = req("POST", "/api/file/info", {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
+    check("YouTube URL on /api/file/info redirects to /api/youtube/info", s == 400 and "/api/youtube/info" in json.dumps(b), f"HTTP {s}")
+    s, _ = req("POST", "/api/download", {"url": "https://youtu.be/bad"})
+    check("invalid youtu.be video ID rejected", s == 400, f"HTTP {s}")
 
     sys.path.insert(0, str(ROOT / "backend"))
     from app.security import validate_url, ValidationError
+    from app.youtube import is_youtube_url, parse_youtube_url
+    check("YouTube URL detection & ID parsing (unit)",
+          is_youtube_url("https://youtu.be/dQw4w9WgXcQ") and parse_youtube_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == "dQw4w9WgXcQ")
     try:
         validate_url("http://127.0.0.1:9999/x.mp4", allow_private=False); priv_ok = False
     except ValidationError: priv_ok = True

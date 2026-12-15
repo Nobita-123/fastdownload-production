@@ -1,17 +1,11 @@
-"""URL validation + SSRF guard. Hard boundary: no YouTube extraction."""
+"""URL validation + SSRF guard."""
 import ipaddress
 import re
 import socket
 from urllib.parse import urlparse
 
-BLOCKED_HOSTS = ("youtube.com", "youtu.be", "googlevideo.com", "youtube-nocookie.com")
-
 class ValidationError(ValueError):
     pass
-
-def _is_blocked_host(host: str) -> bool:
-    host = host.lower().rstrip(".")
-    return any(host == b or host.endswith("." + b) for b in BLOCKED_HOSTS)
 
 def validate_url(url: str, allow_private: bool = False) -> str:
     if not isinstance(url, str) or not url.strip():
@@ -21,14 +15,12 @@ def validate_url(url: str, allow_private: bool = False) -> str:
         raise ValidationError("URL is too long.")
     p = urlparse(url)
     if p.scheme not in ("http", "https"):
-        raise ValidationError("Only http:// and https:// direct file links are supported.")
+        raise ValidationError("Only http:// and https:// links are supported.")
     if not p.hostname:
         raise ValidationError("URL has no host.")
     if p.username or p.password:
         raise ValidationError("URLs with embedded credentials are not allowed.")
     host = p.hostname.lower()
-    if _is_blocked_host(host):
-        raise ValidationError("YouTube links are not supported. Paste a direct file link to content you have the right to download.")
     if allow_private:
         return url
     if host in ("localhost",) or host.endswith(".local") or host.endswith(".internal"):

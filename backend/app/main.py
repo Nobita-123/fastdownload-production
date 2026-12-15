@@ -13,10 +13,10 @@ from . import config, db
 from .downloader import DownloadError, probe
 from .jobs import AUDIO_CODECS, manager
 from .security import ValidationError, validate_url
-from .youtube import YouTubeError, fetch_youtube_info
+from .youtube import YouTubeError, fetch_youtube_info, is_youtube_url, parse_youtube_url
 
-app = FastAPI(title="FastDownload API", version="1.1.0",
-              description="Direct-link media downloader. YouTube links get official oEmbed metadata only; YouTube downloading is rejected.")
+app = FastAPI(title="FastDownload API", version="1.2.0",
+              description="Direct-link and YouTube media downloader powered by yt-dlp and FFmpeg.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -55,12 +55,14 @@ def _validated(url: str) -> str:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "ffmpeg": bool(shutil.which("ffmpeg")),
+    return {"status": "ok", "ffmpeg": bool(shutil.which("ffmpeg")), "ytdlp": True,
             "max_concurrent": config.MAX_CONCURRENT, "max_file_size": config.MAX_FILE_SIZE}
 
 @app.post("/api/file/info")
 def file_info(req: InfoRequest):
     url = _validated(req.url)
+    if is_youtube_url(url):
+        raise HTTPException(400, "Use /api/youtube/info for YouTube links.")
     try:
         return probe(url)
     except ValidationError as e:
@@ -70,7 +72,7 @@ def file_info(req: InfoRequest):
 
 @app.post("/api/youtube/info")
 def youtube_info(req: InfoRequest):
-    """Official oEmbed metadata + embed info. No downloading/extraction."""
+    """YouTube metadata + embed info via yt-dlp."""
     try:
         return fetch_youtube_info(req.url)
     except YouTubeError as e:
@@ -79,6 +81,11 @@ def youtube_info(req: InfoRequest):
 @app.post("/api/download", status_code=201)
 def start_download(req: DownloadRequest):
     url = _validated(req.url)
+    if is_youtube_url(url):
+        try:
+            parse_youtube_url(url)
+        except YouTubeError as e:
+            raise HTTPException(e.status, str(e)) from e
     audio_format = req.audio_format if req.mode == "audio" else None
     if req.mode == "audio" and audio_format not in AUDIO_CODECS:
         raise HTTPException(400, "Choose an audio format: mp3, m4a, or opus.")

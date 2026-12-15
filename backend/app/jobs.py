@@ -9,6 +9,7 @@ from pathlib import Path
 from . import config, db
 from .downloader import DownloadError, download_file, probe
 from .security import safe_filename
+from .youtube import YouTubeCancelled, YouTubeError, download_youtube, is_youtube_url
 
 AUDIO_CODECS = {
     "mp3": ["-codec:a", "libmp3lame", "-b:a", "192k"],
@@ -100,29 +101,68 @@ class JobManager:
                 db.update_job(job_id, status="cancelled", speed=0, eta=None)
                 return
             job = db.get_job(job_id)
-            info = probe(job["url"])
-            total = info.get("size")
-            db.update_job(job_id, status="downloading", filename=info["filename"],
-                          total_bytes=total, content_type=info["content_type"], error=None)
-
-            state = {"bytes": 0, "t0": time.monotonic(), "last": 0.0}
-            lock = threading.Lock()
-            def on_bytes(n):
-                with lock:
-                    state["bytes"] += n
-                    now = time.monotonic()
-                    if now - state["last"] < 0.4:
-                        return
-                    state["last"] = now
-                    elapsed = max(now - state["t0"], 0.001)
-                    speed = state["bytes"] / elapsed
-                    eta = ((total - state["bytes"]) / speed) if (total and speed > 0) else None
-                    db.update_job(job_id, bytes_downloaded=state["bytes"], speed=speed, eta=eta)
-
             work = config.TEMP_DIR / job_id
-            source = download_file(job["url"], info, job["connections"], work, cancel, on_bytes)
-            final_bytes = source.stat().st_size
-            db.update_job(job_id, bytes_downloaded=final_bytes, total_bytes=total or final_bytes, speed=0, eta=None)
+
+            if is_youtube_url(job["url"]):
+                db.update_job(job_id, status="downloading", error=None)
+                yt_state = {"last": 0.0, "titled": False}
+
+                def on_yt_progress(d: dict):
+                    if d.get("status") != "downloading":
+                        return
+                    now = time.monotonic()
+                    if now - yt_state["last"] < 0.4:
+                        return
+                    yt_state["last"] = now
+                    fields = {
+                        "bytes_downloaded": d.get("downloaded_bytes") or 0,
+                        "total_bytes": d.get("total_bytes") or d.get("total_bytes_estimate"),
+                        "speed": d.get("speed") or 0,
+                        "eta": d.get("eta"),
+                    }
+                    if not yt_state["titled"]:
+                        title = (d.get("info_dict") or {}).get("title")
+                        if title:
+                            fields["filename"] = safe_filename(title)
+                            yt_state["titled"] = True
+                    db.update_job(job_id, **fields)
+
+                source, info = download_youtube(
+                    job["url"], job["mode"], job["connections"], work, cancel, on_yt_progress
+                )
+                final_bytes = source.stat().st_size
+                db.update_job(
+                    job_id,
+                    filename=info["filename"],
+                    bytes_downloaded=final_bytes,
+                    total_bytes=final_bytes,
+                    content_type=info["content_type"],
+                    speed=0,
+                    eta=None,
+                )
+            else:
+                info = probe(job["url"])
+                total = info.get("size")
+                db.update_job(job_id, status="downloading", filename=info["filename"],
+                              total_bytes=total, content_type=info["content_type"], error=None)
+
+                state = {"bytes": 0, "t0": time.monotonic(), "last": 0.0}
+                lock = threading.Lock()
+                def on_bytes(n):
+                    with lock:
+                        state["bytes"] += n
+                        now = time.monotonic()
+                        if now - state["last"] < 0.4:
+                            return
+                        state["last"] = now
+                        elapsed = max(now - state["t0"], 0.001)
+                        speed = state["bytes"] / elapsed
+                        eta = ((total - state["bytes"]) / speed) if (total and speed > 0) else None
+                        db.update_job(job_id, bytes_downloaded=state["bytes"], speed=speed, eta=eta)
+
+                source = download_file(job["url"], info, job["connections"], work, cancel, on_bytes)
+                final_bytes = source.stat().st_size
+                db.update_job(job_id, bytes_downloaded=final_bytes, total_bytes=total or final_bytes, speed=0, eta=None)
 
             if job["mode"] == "audio":
                 fmt = job["audio_format"]
@@ -149,8 +189,8 @@ class JobManager:
 
             db.update_job(job_id, status="completed", file_name=dest.name,
                           filename=dest.name, speed=0, eta=None, completed_at=db.now())
-        except DownloadError as e:
-            if str(e) == "__cancelled__" or cancel.is_set():
+        except (DownloadError, YouTubeCancelled, YouTubeError) as e:
+            if isinstance(e, YouTubeCancelled) or str(e) == "__cancelled__" or cancel.is_set():
                 db.update_job(job_id, status="cancelled", speed=0, eta=None, error=None)
             else:
                 db.update_job(job_id, status="failed", speed=0, eta=None, error=str(e))
