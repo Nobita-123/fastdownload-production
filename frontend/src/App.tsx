@@ -168,7 +168,8 @@ export default function App() {
   return (
     <div className="wrap">
       <header>
-        <div className="brand"><span className="logo"><Zap /></span><div><h1>FastDownload</h1><p>Direct-link & YouTube media downloader</p></div></div>
+        <div className="brand"><span className="logo"><Zap size={20} /></span><div><h1>FastDownload</h1><p>Direct-link & YouTube media downloader</p></div></div>
+        <span className="header-pill">yt-dlp · FFmpeg · Multi-stream</span>
       </header>
 
       <section className="hero card">
