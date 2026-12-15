@@ -1,0 +1,22 @@
+FastDownload Production — test results
+[PASS] health {'status': 'ok', 'ffmpeg': True, 'max_concurrent': 3, 'max_file_size': 2147483648}
+[PASS] info probe (size/type/range) size=425463 expected=425463
+[PASS] invalid URL rejected HTTP 400
+[PASS] YouTube URL rejected HTTP 400
+[PASS] youtu.be download rejected HTTP 400
+[PASS] private IP rejected without env flag (unit) 
+[PASS] multi-connection download completes status=completed err=None
+[PASS] downloaded file SHA-256 identical 425463 bytes
+[PASS] SSE progress event data: {"id": "a657eb732ca648bd9f4413f2bcd0060b", "url": "http://127.0.0.1:18098/slow.mp4", "filename": null, "mode": "or
+[PASS] duplicate active job rejected 409 HTTP 409
+[PASS] cancel stops download + cleans temp was 163840 bytes, status=cancelled, temp files=0
+[PASS] failing download marked failed err=Server returned HTTP 404 for that link.
+[PASS] retry after failure completes status=completed
+[PASS] audio MP3 conversion playable (ffprobe) codec=mp3 duration=8.0s size=193871
+[PASS] built frontend served by backend 
+[PASS] history lists jobs 4 records
+[PASS] history + files survive backend restart 4 records, 3 completed files available
+[PASS] delete history record 
+[PASS] clear history {'deleted': 3, 'skipped_active': 0}
+[PASS] public direct link (MDN flower.mp4) size=1128375 status=completed err=None
+20/20 tests passed. Sample: 425463 bytes, sha256=731082bbb3437fdd…

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: fastdownload
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: FASTDOWNLOAD_MAX_FILE_SIZE
+        value: "524288000"
+      - key: FASTDOWNLOAD_MAX_CONCURRENT
+        value: "2"
