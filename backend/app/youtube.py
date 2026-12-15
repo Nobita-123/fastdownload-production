@@ -1,8 +1,11 @@
 """YouTube metadata and media downloading powered by yt-dlp."""
+import json
 import mimetypes
 import re
 import threading
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Callable
 
@@ -84,32 +87,74 @@ def parse_youtube_url(url: str) -> str:
     return video_id
 
 
+def _base_ydl_opts(timeout: float) -> dict:
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "socket_timeout": timeout,
+        "extractor_args": {"youtube": {"player_client": ["tv", "android", "web"]}},
+    }
+    if config.YTDLP_COOKIES_FILE:
+        opts["cookiefile"] = config.YTDLP_COOKIES_FILE
+    return opts
+
+
 def _map_ytdlp_error(err: Exception) -> YouTubeError:
     msg = str(err).strip()
     low = msg.lower()
-    if "private video" in low or "sign in" in low or "members-only" in low:
+    if "not a bot" in low or "confirm you" in low:
+        return YouTubeError(
+            "YouTube blocked this server IP with a bot check. "
+            "Set FASTDOWNLOAD_YTDLP_COOKIES (or FASTDOWNLOAD_COOKIES_FILE) on the server to authenticate yt-dlp.",
+            status=403,
+        )
+    if "private video" in low or "members-only" in low or "sign in" in low:
         return YouTubeError("YouTube reports this video as private or restricted.", status=403)
     if "video unavailable" in low or "not available" in low or "404" in low:
         return YouTubeError("YouTube could not find that video or it is unavailable.", status=404)
     return YouTubeError(f"yt-dlp error: {msg}", status=502)
 
 
+def _fetch_oembed_fallback(video_id: str, canonical_url: str, timeout: float) -> dict | None:
+    oembed_url = "https://www.youtube.com/oembed?" + urllib.parse.urlencode(
+        {"url": canonical_url, "format": "json"}
+    )
+    req = urllib.request.Request(oembed_url, headers={"User-Agent": "FastDownload/1.2"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    return {
+        "video_id": video_id,
+        "title": data.get("title"),
+        "author_name": data.get("author_name"),
+        "author_url": data.get("author_url"),
+        "thumbnail_url": data.get("thumbnail_url"),
+        "duration": None,
+        "canonical_url": canonical_url,
+        "embed_url": f"https://www.youtube-nocookie.com/embed/{video_id}",
+        "provider": data.get("provider_name", "YouTube"),
+        "download_supported": True,
+    }
+
+
 def fetch_youtube_info(url: str, timeout: float = 15.0) -> dict:
-    """Fetch video metadata via yt-dlp without downloading media."""
+    """Fetch video metadata via yt-dlp (with oEmbed fallback if bot-checked)."""
     video_id = parse_youtube_url(url)
     canonical_url = f"https://www.youtube.com/watch?v={video_id}"
-    ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "noplaylist": True,
-        "socket_timeout": timeout,
-    }
+    ydl_opts = {**_base_ydl_opts(timeout), "skip_download": True}
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             data = ydl.extract_info(canonical_url, download=False)
     except yt_dlp.utils.DownloadError as e:
-        raise _map_ytdlp_error(e) from e
+        mapped = _map_ytdlp_error(e)
+        if mapped.status == 403 and "bot check" in str(mapped).lower():
+            fallback = _fetch_oembed_fallback(video_id, canonical_url, timeout)
+            if fallback:
+                return fallback
+        raise mapped from e
     except Exception as e:
         raise YouTubeError(f"Could not fetch YouTube info: {e}", status=502) from e
 
@@ -169,12 +214,9 @@ def download_youtube(
             raise YouTubeCancelled("__cancelled__")
 
     ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
+        **_base_ydl_opts(config.REQUEST_TIMEOUT),
         "noprogress": True,
-        "noplaylist": True,
         "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
-        "socket_timeout": config.REQUEST_TIMEOUT,
         "max_filesize": config.MAX_FILE_SIZE,
         "concurrent_fragment_downloads": min(max(1, int(connections)), 8),
         "progress_hooks": [progress_hook],

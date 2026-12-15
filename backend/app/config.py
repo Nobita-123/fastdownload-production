@@ -1,3 +1,4 @@
+import base64
 import os
 from pathlib import Path
 
@@ -15,3 +16,24 @@ REQUEST_TIMEOUT = float(os.environ.get("FASTDOWNLOAD_TIMEOUT", "30"))
 
 for d in (DATA_DIR, DOWNLOADS_DIR, TEMP_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+
+def get_ytdlp_cookies_file() -> str | None:
+    """Return path to a Netscape cookies.txt file if configured via env vars."""
+    explicit = os.environ.get("FASTDOWNLOAD_COOKIES_FILE", "").strip()
+    if explicit and Path(explicit).is_file():
+        return explicit
+    raw = os.environ.get("FASTDOWNLOAD_YTDLP_COOKIES", "").strip()
+    if not raw:
+        return None
+    if not raw.startswith("#"):
+        try:
+            raw = base64.b64decode(raw).decode("utf-8")
+        except Exception:
+            pass
+    cookie_path = DATA_DIR / "yt-cookies.txt"
+    cookie_path.write_text(raw, encoding="utf-8")
+    return str(cookie_path)
+
+
+YTDLP_COOKIES_FILE = get_ytdlp_cookies_file()
