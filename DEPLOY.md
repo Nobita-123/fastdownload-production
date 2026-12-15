@@ -51,3 +51,17 @@ YouTube downloading remains blocked. Metadata (oEmbed) = permitted;
 own-video originals = YouTube Studio; extraction = unsupported.
 After pushing updates, redeploy manually in Back4app (auto-deploy is a
 paid feature and stays OFF): app -> Deployments -> Redeploy latest commit.
+
+## Permanent free URL: SnapDeploy (current pick)
+
+Back4app free URL expires 60 minutes after deploy. SnapDeploy free:
+no card, permanent `*.containers.snapdeploy.app` URL, 512 MB RAM,
+100 container-hours/month, sleeps after 15 min idle (60-90s wake).
+
+1. Sign up at https://snapdeploy.dev/register with GitHub.
+2. Deploy -> GitHub -> select `fastdownload-production`, branch main.
+   Dockerfile is used as written; port detected from EXPOSE 8000
+   (platform sets PORT, app reads it).
+3. Size: Small (free). Env: FASTDOWNLOAD_MAX_CONCURRENT=1,
+   FASTDOWNLOAD_MAX_FILE_SIZE=524288000.
+4. Deploy; open the `*.containers.snapdeploy.app` URL.
