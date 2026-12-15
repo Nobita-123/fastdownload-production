@@ -30,3 +30,15 @@ so Render needs no build settings beyond this repo.
 3. Builder: Dockerfile (repo root). Instance: Free. Port: 8000.
 4. Health check path: `/api/health`.
 5. Deploy; open the `*.koyeb.app` URL Koyeb assigns.
+
+## Alternative: Back4app Containers (no card, current pick)
+
+Koyeb closed free signups after joining Mistral. Back4app Containers
+free tier: 0.25 CPU, 256 MB RAM, 100 GB transfer, no credit card.
+
+1. Sign up at https://www.back4app.com (GitHub or email).
+2. Containers -> create app -> connect GitHub -> select
+   `fastdownload-production` (Dockerfile in repo root).
+3. Port: 8000. Env vars: FASTDOWNLOAD_MAX_CONCURRENT=1,
+   FASTDOWNLOAD_MAX_FILE_SIZE=209715200 (200 MB, fits 256 MB RAM).
+4. Deploy; open the `*.b4a.run` URL.
