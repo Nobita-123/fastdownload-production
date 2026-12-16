@@ -23,7 +23,7 @@ def get_ytdlp_cookies_file() -> str | None:
     explicit = os.environ.get("FASTDOWNLOAD_COOKIES_FILE", "").strip()
     if explicit and Path(explicit).is_file():
         return explicit
-    raw = os.environ.get("FASTDOWNLOAD_YTDLP_COOKIES", "").strip()
+    raw = os.environ.get("FASTDOWNLOAD_YTDLP_COOKIES", "").strip().strip('"').strip("'")
     if not raw:
         return None
     if not raw.startswith("#"):

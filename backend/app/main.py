@@ -56,6 +56,7 @@ def _validated(url: str) -> str:
 @app.get("/api/health")
 def health():
     return {"status": "ok", "ffmpeg": bool(shutil.which("ffmpeg")), "ytdlp": True,
+            "ytdlp_cookies": bool(config.YTDLP_COOKIES_FILE),
             "max_concurrent": config.MAX_CONCURRENT, "max_file_size": config.MAX_FILE_SIZE}
 
 @app.post("/api/file/info")
